@@ -75,6 +75,7 @@ body {
 .ss-title { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: #94a3b8; margin-bottom: 8px; }
 .ss-row { display: flex; justify-content: space-between; padding: 4px 0; color: #cbd5e1; }
 .ss-row b { color: #fff; }
+.ss-total { margin-top: 6px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.16); color: #fff; font-weight: 700; }
 .btn-backup {
   display: block; text-align: center; text-decoration: none;
   margin-top: 10px; padding: 9px 12px; border-radius: 10px;

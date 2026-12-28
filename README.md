@@ -61,7 +61,7 @@ Cada colecta tiene motivo, meta opcional, estado y movimientos individuales. Una
 
 Para descontar un gasto del total de Séptimas extras, abre **Egresos del fondo general** y usa **Registrar egreso**. Captura fecha, concepto y monto. Los registros se guardan en `egresosExtras` y se pueden editar o eliminar desde el mismo apartado. Los saldos de las colectas se calculan con sus propios movimientos.
 
-El PDF mensual abre con el saldo total al cierre, formado por el saldo disponible para operación, la reserva acumulada neta y el saldo de Séptimas extras. La reserva se aparta del saldo general, por lo que se descuenta del saldo de operación antes de incluirla en el total. Debajo se listan los gastos y los movimientos de Séptimas extras del mes, incluidos los egresos del fondo general. El PDF por fechas también incluye esos egresos.
+El panel y el PDF mensual muestran el total general como la suma de los tres saldos independientes: SEPTIMA, RESERVA y SEPTIMAS EXTRAS. En el PDF se toman los saldos al cierre del mes seleccionado. Debajo se listan los gastos y los movimientos de Séptimas extras del mes, incluidos los egresos del fondo general. El PDF por fechas también incluye esos egresos.
 
 Para ejecutar las pruebas de cálculo, compatibilidad de bases y contenido de reportes: `npm test` (Node 18 o superior).
 

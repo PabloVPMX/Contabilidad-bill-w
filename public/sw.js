@@ -2,11 +2,11 @@
    Estrategia network-first: siempre intenta la red (datos/recursos frescos)
    y solo usa la caché como respaldo cuando no hay conexión. Así nunca quedan
    archivos viejos pegados. */
-const CACHE = 'billw-v16';
+const CACHE = 'billw-v17';
 const SHELL = [
   '/',
-  '/styles.css?v=12',
-  '/app.js?v=16',
+  '/styles.css?v=13',
+  '/app.js?v=17',
   '/logo.webp',
   '/icon-192.png',
   '/icon-512.png',

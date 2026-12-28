@@ -84,6 +84,7 @@ function render() {
   $('#ss-saldo').textContent = money(r.saldoActual);
   $('#ss-reserva').textContent = money(r.totalReserva);
   $('#ss-extras').textContent = money(r.totalSeptimasExtras);
+  $('#ss-total').textContent = money(r.saldoActual + r.totalReserva + r.totalSeptimasExtras);
   $('#view-title').textContent = TITLES[VIEW];
 
   const actions = $('#topbar-actions');
@@ -505,13 +506,9 @@ function exportMonthlyPdf(mes) {
 
   const reservaMes = STATE.reserva.filter((r) => r.mes === mes);
   const reservaHastaMes = STATE.reserva.filter((r) => r.mes && r.mes <= mes);
-  const reservaApartada = reservaHastaMes.reduce((a, r) => a + (Number(r.monto) || 0), 0);
-  const reservaEgresos = reservaHastaMes.reduce((a, r) => a + egresosTotal(r), 0);
+  const totalReserva = reservaHastaMes.reduce((a, r) => a + (Number(r.monto) || 0) - egresosTotal(r), 0);
   const reservaEgresosMes = reservaMes.reduce((a, r) => a + egresosTotal(r), 0);
-  // La reserva se aparta del saldo general. Se cuenta solo su saldo neto.
-  const totalReserva = reservaApartada - reservaEgresos;
-  const saldoOperacion = m.saldoFinalMes - reservaApartada;
-  const saldoTotal = saldoOperacion + totalReserva + m.extrasSaldo;
+  const saldoTotal = m.saldoFinalMes + totalReserva + m.extrasSaldo;
 
   // Desglose de egresos de reserva del mes (solo si hay).
   const reservaEgresoLineas = [];
@@ -612,14 +609,14 @@ function exportMonthlyPdf(mes) {
     </div>
 
     <section class="saldo-resumen">
-      <h2 class="saldo-destacado">Saldo total al cierre <strong>${money(saldoTotal)}</strong></h2>
+      <h2 class="saldo-destacado">TOTAL GENERAL <strong>${money(saldoTotal)}</strong></h2>
       <table class="resumen"><tbody>
-        <tr><td>Saldo disponible para operación</td><td class="num">${money(saldoOperacion)}</td></tr>
-        <tr><td>Reserva acumulada</td><td class="num">${money(totalReserva)}</td></tr>
-        <tr><td>Séptimas extras</td><td class="num">${money(m.extrasSaldo)}</td></tr>
+        <tr><td>SEPTIMA</td><td class="num">${money(m.saldoFinalMes)}</td></tr>
+        <tr><td>RESERVA</td><td class="num">${money(totalReserva)}</td></tr>
+        <tr><td>SEPTIMAS EXTRAS</td><td class="num">${money(m.extrasSaldo)}</td></tr>
       </tbody></table>
-      <p class="saldo-cuenta">Saldo de operación: saldo inicial del mes ${money(m.saldoInicialMes)}
-        + séptimas del mes ${money(m.ingresos)} − gastos del mes ${money(m.gastos)}${reservaApartada ? ' − reserva apartada al cierre ' + money(reservaApartada) : ''}.</p>
+      <p class="saldo-cuenta">SEPTIMA: saldo inicial del mes ${money(m.saldoInicialMes)}
+        + séptimas del mes ${money(m.ingresos)} − gastos del mes ${money(m.gastos)}.</p>
     </section>
 
     <h2>Desglose de gastos del mes</h2>
