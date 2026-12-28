@@ -10,7 +10,7 @@ Aplicación web de contabilidad para **Grupo Bill W**, con acceso por palabra se
 - **Movimientos:** fecha, séptima (ingreso), gastos y comentarios del concepto. El **saldo corrido se calcula solo**.
 - **Reserva:** fondo que se desprende del saldo final de cada mes.
 - **Séptimas extras:** colectas por motivo (por ejemplo, Cafetera), meta opcional y estado abierto/cerrado. Cada aportación registra persona, fecha y monto; cada gasto registra concepto, fecha y monto. Incluye edición, eliminación de registros y filtros por año/mes.
-- **Reportes:** Séptimas extras aparece por separado en el resumen anual, en la tabla mensual y en los reportes PDF mensual y por rango de fechas, con saldo anterior, entradas, salidas, conceptos y saldo final. También se incluyen meses que solo tienen actividad de este fondo.
+- **Reportes:** PDF mensual con saldo total al cierre y desglose de gastos y Séptimas extras. También hay un PDF por rango de fechas y se pueden generar reportes de meses con actividad solo en los fondos de reserva o Séptimas extras.
 - **Datos precargados** desde el Excel original (`data/seed.json`). No hay que volver a capturarlos.
 
 > Los apartados **Aportación clima** y **Promejora** se retiraron de la aplicación.
@@ -59,7 +59,9 @@ Los registros se guardan en `colectasExtras` dentro de la misma base y los mismo
 
 Cada colecta tiene motivo, meta opcional, estado y movimientos individuales. Una persona puede aportar varias veces en distintas fechas. Se muestran total recaudado, faltante para la meta, gastos y saldo disponible. Cerrar la colecta impide nuevos registros hasta reabrirla; permite corregir registros existentes. Solo se puede eliminar una colecta vacía.
 
-Los reportes mensual y por fechas incluyen cada colecta por separado con persona/concepto, fecha, monto y saldo anterior/final. El resumen anual y los saldos generales mantienen este fondo separado de Movimientos y Reserva. Las pestañas abiertas con el formulario anterior deben actualizarse antes de guardar.
+Para descontar un gasto del total de Séptimas extras, abre **Egresos del fondo general** y usa **Registrar egreso**. Captura fecha, concepto y monto. Los registros se guardan en `egresosExtras` y se pueden editar o eliminar desde el mismo apartado. Los saldos de las colectas se calculan con sus propios movimientos.
+
+El PDF mensual abre con el saldo total al cierre, formado por el saldo disponible para operación, la reserva acumulada neta y el saldo de Séptimas extras. La reserva se aparta del saldo general, por lo que se descuenta del saldo de operación antes de incluirla en el total. Debajo se listan los gastos y los movimientos de Séptimas extras del mes, incluidos los egresos del fondo general. El PDF por fechas también incluye esos egresos.
 
 Para ejecutar las pruebas de cálculo, compatibilidad de bases y contenido de reportes: `npm test` (Node 18 o superior).
 
