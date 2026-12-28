@@ -7,7 +7,7 @@ Aplicación web de contabilidad para **Grupo Bill W**, con acceso por palabra se
 - **Panel lateral izquierdo** con navegación entre vistas.
 - **Resumen general (ejecutivo):** saldo actual, total séptimas, total gastos y reserva.
 - **Resúmenes por mes (ejecutivos):** ingresos, gastos y saldo de fin de mes; con detalle desplegable.
-- **Movimientos:** fecha, séptima (ingreso), gastos y comentarios del concepto. El **saldo corrido se calcula solo**.
+- **Movimientos:** fecha, séptima (ingreso), gastos y comentarios del concepto. El **saldo corrido se calcula solo**. En **SEPTIMA → Registrar egreso** puedes capturar un gasto con fecha, concepto y monto. El egreso se refleja en el saldo de SEPTIMA y en el reporte del mes.
 - **Reserva:** fondo que se desprende del saldo final de cada mes.
 - **Séptimas extras:** colectas por motivo (por ejemplo, Cafetera), meta opcional y estado abierto/cerrado. Cada aportación registra persona, fecha y monto; cada gasto registra concepto, fecha y monto. Incluye edición, eliminación de registros y filtros por año/mes.
 - **Reportes:** PDF mensual con saldo total al cierre y desglose de gastos y Séptimas extras. También hay un PDF por rango de fechas y se pueden generar reportes de meses con actividad solo en los fondos de reserva o Séptimas extras.

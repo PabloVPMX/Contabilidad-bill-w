@@ -73,7 +73,7 @@ function setView(v) {
 const TITLES = {
   general: 'Resumen anual',
   meses: 'Resúmenes por mes',
-  movimientos: 'Movimientos',
+  movimientos: 'SEPTIMA',
   reserva: 'Reserva',
   extras: 'Séptimas extras'
 };
@@ -333,6 +333,7 @@ function viewMovimientos(root) {
   card.innerHTML = `
     <div class="card-head"><h2>Movimientos ${filtroSufijo(MOV_YEAR, MOV_MONTH)}</h2></div>
     <div class="card-body">${tablaMovs(filtered, true)}</div>`;
+  $('.card-head', card).appendChild(btn('+ Registrar egreso', 'primary', openEgresoSeptimaModal));
   root.appendChild(card);
 
   $('#mov-year').onchange = (e) => { MOV_YEAR = e.target.value; render(); };
@@ -803,11 +804,28 @@ function viewColecta(root, c) {
   $('#extra-month').onchange = (e) => { EXTRA_MONTH = e.target.value; render(); };
 }
 
-function openEgresoExtraModal(r) {
-  const fields = '<p>El monto se descuenta del saldo total de Séptimas extras.</p>' +
-    field('Fecha', 'fecha', 'date', r?.fecha || todayLocal(), 'required') +
+function camposEgreso(r) {
+  return field('Fecha', 'fecha', 'date', r?.fecha || todayLocal(), 'required') +
     field('Concepto', 'concepto', 'text', r?.concepto || '', 'required') +
     field('Monto', 'monto', 'number', r?.monto ?? '', 'required min="0.01" step="0.01" placeholder="0.00"');
+}
+
+function openEgresoSeptimaModal() {
+  openModal('Registrar egreso de SEPTIMA', camposEgreso(), async (data) => {
+    const concepto = data.concepto.trim();
+    if (!concepto) throw new Error('El concepto es obligatorio');
+    const next = await api('POST', '/api/movimientos', {
+      fecha: data.fecha,
+      septima: 0,
+      gastosItems: [{ concepto, monto: data.monto }]
+    });
+    if (!pasaFiltro(data.fecha, MOV_YEAR, MOV_MONTH)) MOV_YEAR = MOV_MONTH = 'all';
+    return next;
+  });
+}
+
+function openEgresoExtraModal(r) {
+  const fields = '<p>El monto se descuenta del saldo total de Séptimas extras.</p>' + camposEgreso(r);
   openModal(r ? 'Editar egreso' : 'Registrar egreso del fondo general', fields, (data) =>
     api(r ? 'PUT' : 'POST', '/api/egresos-extras' + (r ? `/${r.id}` : ''), data));
 }
