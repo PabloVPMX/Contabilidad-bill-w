@@ -499,20 +499,19 @@ function exportDateRangePdf(desde, hasta) {
 
 function exportMonthlyPdf(mes) {
   const m = mesesConExtras().find((x) => x.mes === mes);
-  if (!m) return;
+  if (!m || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return;
   const rows = STATE.rows.filter((r) => r.mes === mes);
-  const ingresosRows = rows.filter((r) => r.septima > 0);
   const hoy = fechaLabel(todayLocal());
 
   const reservaMes = STATE.reserva.filter((r) => r.mes === mes);
-  const reservaAportadaMes = reservaMes.reduce((a, r) => a + (Number(r.monto) || 0), 0);
+  const reservaHastaMes = STATE.reserva.filter((r) => r.mes && r.mes <= mes);
+  const reservaApartada = reservaHastaMes.reduce((a, r) => a + (Number(r.monto) || 0), 0);
+  const reservaEgresos = reservaHastaMes.reduce((a, r) => a + egresosTotal(r), 0);
   const reservaEgresosMes = reservaMes.reduce((a, r) => a + egresosTotal(r), 0);
-  const totalReservaMes = reservaAportadaMes - reservaEgresosMes;
-  // Saldo anterior: reserva neta (aportaciones - egresos) de los meses previos.
-  const reservaAnterior = STATE.reserva
-    .filter((r) => (r.mes || '') < mes)
-    .reduce((a, r) => a + (Number(r.monto) || 0) - egresosTotal(r), 0);
-  const totalReserva = reservaAnterior + totalReservaMes;
+  // La reserva se aparta del saldo general. Se cuenta solo su saldo neto.
+  const totalReserva = reservaApartada - reservaEgresos;
+  const saldoOperacion = m.saldoFinalMes - reservaApartada;
+  const saldoTotal = saldoOperacion + totalReserva + m.extrasSaldo;
 
   // Desglose de egresos de reserva del mes (solo si hay).
   const reservaEgresoLineas = [];
@@ -524,7 +523,7 @@ function exportMonthlyPdf(mes) {
     }
   }
   const reservaDesglose = reservaEgresoLineas.length
-    ? `<table style="margin-top:10px"><thead><tr><th>Egresos reserva</th><th class="num">Monto</th></tr></thead><tbody>
+    ? `<table style="margin-top:10px"><thead><tr><th>Concepto</th><th class="num">Monto</th></tr></thead><tbody>
         ${reservaEgresoLineas.map((g) => `<tr><td>${esc(g.concepto)}</td><td class="num neg">${money(g.monto)}</td></tr>`).join('')}
         <tr class="total-row"><td>Total egresos de reserva</td><td class="num neg">${money(reservaEgresosMes)}</td></tr>
       </tbody></table>`
@@ -577,17 +576,32 @@ function exportMonthlyPdf(mes) {
       table { width: 100%; border-collapse: collapse; margin-top: 6px; }
       th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid #e4e6ef; }
       th { background: #eef0fb; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #333; }
-      td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+      td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .saldo-destacado { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; padding: 12px; border: 2px solid #1d2a8a; border-radius: 6px; font-size: 17px; }
+      .saldo-destacado strong { font-size: 24px; white-space: nowrap; }
+      .saldo-resumen { break-inside: avoid; }
+      .saldo-cuenta { color: #555; font-size: 11px; padding-left: 10px; }
+      h2, h3 { break-after: avoid; }
+      tr { break-inside: avoid; }
       .resumen td:first-child { color: #444; }
       .resumen td.num { font-weight: 700; }
       .total-row td { border-top: 2px solid #1d2a8a; font-weight: 800; font-size: 14px; }
       .pos { color: #15803d; } .neg { color: #b91c1c; }
-      .firma { margin: 120px auto 0; width: 300px; text-align: center; }
+      .firma { margin: 44px auto 0; width: min(300px, 100%); text-align: center; break-inside: avoid; }
       .firma .line { border-top: 1.5px solid #333; padding-top: 8px; }
       .firma .name { font-weight: 700; font-size: 14px; }
       .firma .role { color: #555; font-size: 12px; }
       .foot { margin-top: 40px; font-size: 10px; color: #999; text-align: center; }
-      @media print { body { padding: 0; } @page { margin: 16mm; } }
+      @media print {
+        body { padding: 0; }
+        .head { padding-bottom: 10px; margin-bottom: 16px; }
+        .head img { height: 64px; }
+        h2 { margin-top: 18px; }
+        th, td { padding: 5px 8px; }
+        .firma { margin-top: 24px; }
+        .foot { margin-top: 14px; }
+        @page { margin: 16mm; }
+      }
     </style></head><body>
     <div class="head">
       <img src="logo.webp" alt="A.A.">
@@ -597,20 +611,16 @@ function exportMonthlyPdf(mes) {
       </div>
     </div>
 
-    <h2>Resumen del mes</h2>
-    <table class="resumen"><tbody>
-      <tr><td>Saldo inicial del mes</td><td class="num">${money(m.saldoInicialMes)}</td></tr>
-      <tr><td>Ingresos del mes (séptimas)</td><td class="num pos">${money(m.ingresos)}</td></tr>
-      <tr><td>Gastos del mes</td><td class="num neg">${money(m.gastos)}</td></tr>
-      <tr class="total-row"><td>Saldo final del mes</td><td class="num">${money(m.saldoFinalMes)}</td></tr>
-    </tbody></table>
-
-    <h2>Ingresos del mes</h2>
-    <table class="resumen"><tbody>
-      <tr><td>Número de sesiones</td><td class="num">${ingresosRows.length}</td></tr>
-      <tr><td>Promedio de ingreso por sesión</td><td class="num pos">${money(ingresosRows.length ? m.ingresos / ingresosRows.length : 0)}</td></tr>
-      <tr class="total-row"><td>Total ingresos</td><td class="num pos">${money(m.ingresos)}</td></tr>
-    </tbody></table>
+    <section class="saldo-resumen">
+      <h2 class="saldo-destacado">Saldo total al cierre <strong>${money(saldoTotal)}</strong></h2>
+      <table class="resumen"><tbody>
+        <tr><td>Saldo disponible para operación</td><td class="num">${money(saldoOperacion)}</td></tr>
+        <tr><td>Reserva acumulada</td><td class="num">${money(totalReserva)}</td></tr>
+        <tr><td>Séptimas extras</td><td class="num">${money(m.extrasSaldo)}</td></tr>
+      </tbody></table>
+      <p class="saldo-cuenta">Saldo de operación: saldo inicial del mes ${money(m.saldoInicialMes)}
+        + séptimas del mes ${money(m.ingresos)} − gastos del mes ${money(m.gastos)}${reservaApartada ? ' − reserva apartada al cierre ' + money(reservaApartada) : ''}.</p>
+    </section>
 
     <h2>Desglose de gastos del mes</h2>
     <table><thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Monto</th></tr></thead><tbody>
@@ -618,17 +628,9 @@ function exportMonthlyPdf(mes) {
       <tr class="total-row"><td colspan="2">Total gastos</td><td class="num neg">${money(m.gastos)}</td></tr>
     </tbody></table>
 
+    ${reporteExtrasHtml(mes + '-01', mes + '-31', true)}
+    ${reservaDesglose ? '<h2>Gastos de la reserva del mes</h2>' + reservaDesglose : ''}
     ${seccionNotas}
-
-    ${reporteExtrasHtml(mes + '-01', mes + '-31')}
-    <h2>Reserva</h2>
-    <table class="resumen"><tbody>
-      <tr><td>Saldo anterior (meses anteriores)</td><td class="num">${money(reservaAnterior)}</td></tr>
-      <tr><td>Reserva aportada en el mes</td><td class="num pos">${money(reservaAportadaMes)}</td></tr>
-      ${reservaEgresosMes ? `<tr><td>Egresos de reserva en el mes</td><td class="num neg">${money(reservaEgresosMes)}</td></tr>` : ''}
-      <tr class="total-row"><td>Reserva acumulada (total)</td><td class="num">${money(totalReserva)}</td></tr>
-    </tbody></table>
-    ${reservaDesglose}
 
     <div class="firma">
       <div class="line">
@@ -662,8 +664,11 @@ function saldoGeneralAntes(fecha) {
 
 function mesesConExtras() {
   const map = new Map(STATE.meses.map((m) => [m.mes, { ...m }]));
-  for (const r of STATE.septimasExtras) {
-    const mes = r.fecha.slice(0, 7);
+  const mesesFondos = [
+    ...STATE.septimasExtras.map((r) => r.fecha.slice(0, 7)),
+    ...STATE.reserva.map((r) => r.mes).filter(Boolean)
+  ];
+  for (const mes of mesesFondos) {
     if (!map.has(mes)) {
       const saldo = saldoGeneralAntes(mes + '-01');
       map.set(mes, { mes, movimientos: 0, ingresos: 0, gastos: 0, saldoInicialMes: saldo, saldoFinalMes: saldo });
@@ -679,7 +684,7 @@ function mesesConExtras() {
   });
 }
 
-function reporteExtrasHtml(desde, hasta) {
+function reporteExtrasHtml(desde, hasta, mensual = false) {
   const records = STATE.septimasExtras.filter((r) => r.fecha >= desde && r.fecha <= hasta);
   const anterior = STATE.septimasExtras.filter((r) => r.fecha < desde).at(-1)?.saldo || 0;
   const ingresos = records.reduce((a, r) => a + r.ingresos, 0);
@@ -688,6 +693,18 @@ function reporteExtrasHtml(desde, hasta) {
     ...r.ingresosItems.map((it) => ({ ...it, fecha: r.fecha, motivo: r.motivo, colectaId: r.colectaId, tipo: 'Aportación', cls: 'pos' })),
     ...r.gastosItems.map((it) => ({ ...it, fecha: r.fecha, motivo: r.motivo, colectaId: r.colectaId, tipo: 'Gasto', cls: 'neg' }))
   ]);
+  const tablaExtras = (items, mostrarOrigen = false) => `
+    <table><thead><tr><th>Fecha</th>${mostrarOrigen ? '<th>Fondo</th>' : ''}<th>Tipo</th><th>Persona / concepto</th><th class="num">Monto</th></tr></thead><tbody>
+      ${items.map((it) => `<tr><td>${esc(fechaLabel(it.fecha))}</td>${mostrarOrigen ? `<td>${it.colectaId === null ? 'Fondo general' : 'Colecta: ' + esc(it.motivo)}</td>` : ''}
+        <td>${it.tipo}</td><td>${esc(it.concepto)}</td><td class="num ${it.cls}">${money(it.monto)}</td></tr>`).join('')}
+    </tbody></table>`;
+  const sinMovimientos = '<p>Sin movimientos de Séptimas extras en el periodo.</p>';
+  if (mensual) {
+    return `<h2>Desglose de Séptimas extras del mes</h2>
+      ${lines.length ? `<p>Entradas: <b>${money(ingresos)}</b> · Salidas: <b>${money(egresos)}</b></p>
+        ${tablaExtras(lines, true)}` : sinMovimientos}`;
+  }
+  const egresosGenerales = lines.filter((it) => it.colectaId === null);
   return `<h2>Séptimas extras · Fondo independiente</h2>
     <table class="resumen"><tbody>
       <tr><td>Saldo anterior del fondo</td><td class="num">${money(anterior)}</td></tr>
@@ -695,18 +712,17 @@ function reporteExtrasHtml(desde, hasta) {
       <tr><td>Egresos del periodo</td><td class="num neg">${money(egresos)}</td></tr>
       <tr class="total-row"><td>Saldo final de Séptimas extras</td><td class="num">${money(anterior + ingresos - egresos)}</td></tr>
     </tbody></table>
-    ${!lines.length ? '<p>Sin movimientos de Séptimas extras en el periodo.</p>' : ''}
-    ${[...new Set([...lines.map((it) => it.colectaId), ...STATE.colectasExtras.filter((c) => STATE.septimasExtras.filter((r) => r.colectaId === c.id && r.fecha < desde).reduce((a, r) => a + r.ingresos - r.egresos, 0) !== 0).map((c) => c.id)])].map((id) => {
+    ${lines.length ? '' : sinMovimientos}
+    ${egresosGenerales.length ? '<h3>Egresos del fondo general</h3>' + tablaExtras(egresosGenerales) : ''}
+    ${[...new Set([...lines.filter((it) => it.colectaId !== null).map((it) => it.colectaId), ...STATE.colectasExtras.filter((c) => STATE.septimasExtras.filter((r) => r.colectaId === c.id && r.fecha < desde).reduce((a, r) => a + r.ingresos - r.egresos, 0) !== 0).map((c) => c.id)])].map((id) => {
       const items = lines.filter((it) => it.colectaId === id);
       const c = STATE.colectasExtras.find((c) => c.id === id);
       const prev = STATE.septimasExtras.filter((r) => r.colectaId === id && r.fecha < desde).reduce((a, r) => a + r.ingresos - r.egresos, 0);
       const entrada = items.filter((it) => it.tipo === 'Aportación').reduce((a, it) => a + it.monto, 0);
       const salida = items.filter((it) => it.tipo === 'Gasto').reduce((a, it) => a + it.monto, 0);
       return `<h3>Colecta: ${esc(c.motivo)}</h3><p>${c.meta ? 'Meta: ' + money(c.meta) + ' · ' : ''}Saldo anterior: ${money(prev)} · Recaudado en el periodo: ${money(entrada)} · Gastos: ${money(salida)} · Saldo al cierre: ${money(prev + entrada - salida)}</p>
-        <table><thead><tr><th>Fecha</th><th>Tipo</th><th>Persona / concepto del gasto</th><th class="num">Monto</th></tr></thead><tbody>
-        ${items.map((it) => `<tr><td>${esc(fechaLabel(it.fecha))}</td><td>${it.tipo}</td><td>${esc(it.concepto)}</td><td class="num ${it.cls}">${money(it.monto)}</td></tr>`).join('')}
-        </tbody></table>`;
-    }).join('') || '<p>Sin movimientos de Séptimas extras en el periodo.</p>'}
+        ${items.length ? tablaExtras(items) : ''}`;
+    }).join('')}
     `;
 }
 
@@ -721,6 +737,21 @@ function viewExtras(root) {
   if (c) return viewColecta(root, c);
   root.appendChild(elFromHtml(`<div class="kpis">${kpiExtra('Saldo de Séptimas extras', money(STATE.resumen.totalSeptimasExtras))}
     ${kpiExtra('Colectas abiertas', STATE.colectasExtras.filter((c) => c.estado === 'abierta').length)}</div>`));
+  const egresos = [...STATE.egresosExtras].sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
+  const cardEgresos = elFromHtml(`<div class="card"><div class="card-head"><h2>Egresos del fondo general</h2></div>
+    <div class="card-body">${egresos.length ? `<table class="tbl">
+      <thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Monto</th><th></th></tr></thead>
+      <tbody>${egresos.map((r) => `<tr>
+        <td><span class="lbl">Fecha</span>${esc(fechaLabel(r.fecha))}</td>
+        <td class="cell-wide"><span class="lbl">Concepto</span>${esc(r.concepto)}</td>
+        <td class="num neg"><span class="lbl">Monto</span>${money(r.monto)}</td>
+        <td class="cell-actions"><div class="row-actions">
+          <button class="icon-btn" aria-label="Editar egreso" data-edit-egreso-extra="${r.id}">✏️</button>
+          <button class="icon-btn" aria-label="Eliminar egreso" data-del-egreso-extra="${r.id}">🗑️</button>
+        </div></td>
+      </tr>`).join('')}</tbody></table>` : '<p class="empty">Sin egresos del fondo general.</p>'}</div></div>`);
+  $('.card-head', cardEgresos).appendChild(btn('+ Registrar egreso', 'primary', () => openEgresoExtraModal()));
+  root.appendChild(cardEgresos);
   root.appendChild(elFromHtml('<p class="muted">Crea una colecta por motivo, por ejemplo “Cafetera”, y registra cada aportación con nombre, fecha y monto.</p>'));
   if (!STATE.colectasExtras.length) {
     root.appendChild(elFromHtml('<div class="card"><div class="empty">Aún no hay colectas. Usa “Nueva colecta” para comenzar.</div></div>'));
@@ -773,6 +804,15 @@ function viewColecta(root, c) {
   }
   $('#extra-year').onchange = (e) => { EXTRA_YEAR = e.target.value; render(); };
   $('#extra-month').onchange = (e) => { EXTRA_MONTH = e.target.value; render(); };
+}
+
+function openEgresoExtraModal(r) {
+  const fields = '<p>El monto se descuenta del saldo total de Séptimas extras.</p>' +
+    field('Fecha', 'fecha', 'date', r?.fecha || todayLocal(), 'required') +
+    field('Concepto', 'concepto', 'text', r?.concepto || '', 'required') +
+    field('Monto', 'monto', 'number', r?.monto ?? '', 'required min="0.01" step="0.01" placeholder="0.00"');
+  openModal(r ? 'Editar egreso' : 'Registrar egreso del fondo general', fields, (data) =>
+    api(r ? 'PUT' : 'POST', '/api/egresos-extras' + (r ? `/${r.id}` : ''), data));
 }
 
 function openColectaModal(c) {
@@ -940,7 +980,7 @@ function openReservaModal(r) {
 // ---------------------------------------------------------------------------
 // Delegación de eventos
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-view],[data-pdf],[data-edit-mov],[data-del-mov],[data-edit-res],[data-del-res],[data-open-colecta],[data-add-aporte],[data-edit-aporte],[data-del-aporte]');
+  const t = e.target.closest('[data-view],[data-pdf],[data-edit-mov],[data-del-mov],[data-edit-res],[data-del-res],[data-open-colecta],[data-add-aporte],[data-edit-aporte],[data-del-aporte],[data-edit-egreso-extra],[data-del-egreso-extra]');
   if (!t) return;
 
   if (t.dataset.view) return setView(t.dataset.view);
@@ -956,6 +996,14 @@ document.addEventListener('click', async (e) => {
     }
     if (t.dataset.delAporte) {
       if (confirm('¿Eliminar este registro de la colecta?')) { STATE = await api('DELETE', `/api/colectas/${t.dataset.colecta}/movimientos/${t.dataset.delAporte}`); render(); }
+      return;
+    }
+    if (t.dataset.editEgresoExtra) return openEgresoExtraModal(STATE.egresosExtras.find((r) => r.id === Number(t.dataset.editEgresoExtra)));
+    if (t.dataset.delEgresoExtra) {
+      if (confirm('¿Eliminar este egreso del fondo general?')) {
+        STATE = await api('DELETE', `/api/egresos-extras/${t.dataset.delEgresoExtra}`);
+        render();
+      }
       return;
     }
     if (t.dataset.editMov) openMovModal(STATE.rows.find((x) => x.id == t.dataset.editMov));

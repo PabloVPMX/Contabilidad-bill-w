@@ -129,6 +129,7 @@ test('reportes por colecta conservan fecha, persona, saldo anterior y meses sin 
   assert.equal(months[1].extrasSaldo, 110);
   ui.eval("exportMonthlyPdf('2026-11')");
   ui.eval("exportDateRangePdf('2026-11-18', '2026-11-21')");
+  const [mensual, porFechas] = ui.reports;
   for (const html of ui.reports) {
     assert.match(html, /Colecta: Cafetera &lt;nueva&gt;/);
     assert.match(html, /Colecta: Vasos/);
@@ -137,10 +138,73 @@ test('reportes por colecta conservan fecha, persona, saldo anterior y meses sin 
     assert.match(html, /María/);
     assert.match(html, /Juan/);
     assert.match(html, /Compra/);
-    assert.match(html, /Saldo anterior: \$100\.00/);
-    assert.match(html, /Saldo al cierre: \$100\.00/);
     assert.match(html, /\$110\.00/);
   }
+  assert.match(mensual, /Desglose de Séptimas extras del mes/);
+  assert.match(porFechas, /Saldo anterior: \$100\.00/);
+  assert.match(porFechas, /Saldo al cierre: \$100\.00/);
   assert.match(ui.eval("reporteExtrasHtml('2026-12-01', '2026-12-31')"), /Sin movimientos de Séptimas extras/);
 });
 
+
+test('egresos generales validan, persisten y se descuentan solo del fondo total', () => {
+  const api = backend(legacy());
+  const c = create(api);
+  add(api, c.id, '2026-10-01', 'Juan', 100);
+  const nuevo = { fecha: '2026-11-10', concepto: '  Material de servicio  ', monto: '25.50' };
+  for (const cambio of [{ monto: -1 }, { monto: 0 }, { monto: '1.001' }, { concepto: ' ' }, { fecha: '2026-02-30' }]) {
+    assert.equal(api.call('post', '/api/egresos-extras', { ...nuevo, ...cambio }).status, 400);
+  }
+  let { result } = api.call('post', '/api/egresos-extras', nuevo);
+  const egreso = result.egresosExtras[0];
+  assert.equal(egreso.concepto, 'Material de servicio');
+  assert.equal(result.colectasExtras[0].saldo, 100);
+  assert.equal(result.resumen.totalSeptimasExtras, 74.5);
+  assert.equal(result.resumen.saldoActual, 130);
+  assert.equal(result.resumen.totalReserva, 30);
+  assert.equal(result.septimasExtras.at(-1).colectaId, null);
+  assert.equal(result.septimasExtras.at(-1).egresos, 25.5);
+
+  const recargada = backend(api.disk());
+  assert.equal(recargada.call('get', '/api/state').result.egresosExtras[0].monto, 25.5);
+  assert.equal(recargada.call('put', '/api/egresos-extras/:id', { ...nuevo, monto: 0 }, egreso.id).status, 400);
+  ({ result } = recargada.call('put', '/api/egresos-extras/:id', { ...nuevo, fecha: '2026-09-30', monto: 40 }, egreso.id));
+  assert.equal(result.resumen.totalSeptimasExtras, 60);
+  assert.equal(result.septimasExtras[0].fecha, '2026-09-30');
+  assert.equal(result.colectasExtras[0].saldo, 100);
+  assert.equal(recargada.call('delete', '/api/egresos-extras/:id', {}, egreso.id).result.resumen.totalSeptimasExtras, 100);
+  assert.equal(recargada.call('delete', '/api/egresos-extras/:id', {}, egreso.id).status, 404);
+});
+
+test('el PDF mensual abre con el total consolidado y muestra los desgloses del mes', () => {
+  const db = legacy();
+  db.movimientos[0].comentario = 'Papelería';
+  db.reserva[0].gastosItems = [{ concepto: 'Compra desde reserva', monto: 5 }];
+  db.reserva.push({ id: 2, mes: '2026-12', monto: 100 });
+  const api = backend(db);
+  const c = create(api);
+  add(api, c.id, '2026-09-30', 'Juan', 50);
+  add(api, c.id, '2026-10-07', 'Pedro', 30);
+  add(api, c.id, '2026-11-01', 'Aportación futura', 60);
+  api.call('post', '/api/egresos-extras', { fecha: '2026-10-08', concepto: 'Salida <general>', monto: 10 });
+  api.call('post', '/api/egresos-extras', { fecha: '2026-11-02', concepto: 'Gasto futuro', monto: 90 });
+  const ui = frontend(api.call('get', '/api/state').result);
+  ui.eval("exportMonthlyPdf('2026-10')");
+  ui.eval("exportDateRangePdf('2026-10-08', '2026-10-08')");
+  const [mensual, porFechas] = ui.reports;
+  assert.match(mensual, /<h2[^>]*>Saldo total al cierre <strong>\$195\.00/);
+  assert.ok(mensual.indexOf('Saldo total al cierre') < mensual.indexOf('Desglose de gastos del mes'));
+  assert.match(mensual, /Saldo disponible para operación<\/td><td class="num">\$100\.00/);
+  assert.match(mensual, /Reserva acumulada<\/td><td class="num">\$25\.00/);
+  assert.match(mensual, /Séptimas extras<\/td><td class="num">\$70\.00/);
+  assert.match(mensual, /saldo inicial del mes \$100\.00\s+\+ séptimas del mes \$50\.00 − gastos del mes \$20\.00/);
+  assert.match(mensual, /Papelería/);
+  assert.match(mensual, /Compra desde reserva/);
+  assert.match(mensual, /Fondo general<\/td>\s*<td>Gasto<\/td><td>Salida &lt;general&gt;<\/td><td class="num neg">\$10\.00/);
+  assert.doesNotMatch(mensual, /Aportación futura|Gasto futuro|Promedio de ingreso por sesión/);
+  assert.match(porFechas, /Egresos del fondo general/);
+  assert.match(porFechas, /Salida &lt;general&gt;/);
+  assert.match(porFechas, /Saldo final de Séptimas extras<\/td><td class="num">\$70\.00/);
+  ui.eval("exportMonthlyPdf('2026-12')");
+  assert.match(ui.reports.at(-1), /Diciembre 2026/);
+});

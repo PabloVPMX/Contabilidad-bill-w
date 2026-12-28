@@ -156,6 +156,8 @@ function normalizeDb(db) {
   }
   db.seq.colectas = Math.max(Number(db.seq.colectas) || 0, ...db.colectasExtras.map((c) => c.id));
   for (const c of db.colectasExtras) c.seq = Math.max(Number(c.seq) || 0, ...c.movimientos.map((m) => m.id));
+  if (!Array.isArray(db.egresosExtras)) db.egresosExtras = [];
+  db.seq.egresosExtras = Math.max(Number(db.seq.egresosExtras) || 0, ...db.egresosExtras.map((r) => r.id));
   return db;
 }
 
@@ -280,11 +282,16 @@ function computeState() {
   });
   let saldoExtras = 0;
   // Libro cronológico derivado para los resúmenes y reportes existentes.
-  const septimasExtras = colectasExtras.flatMap((c) => c.movimientos.map((m) => ({
+  const libroExtras = colectasExtras.flatMap((c) => c.movimientos.map((m) => ({
     id: `${c.id}-${m.id}`, colectaId: c.id, motivo: c.motivo, fecha: m.fecha,
     ingresosItems: m.tipo === 'aportacion' ? [{ concepto: m.persona, monto: m.monto }] : [],
     gastosItems: m.tipo === 'gasto' ? [{ concepto: m.concepto, monto: m.monto }] : []
-  }))).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.colectaId - b.colectaId)
+  })));
+  for (const { id, fecha, concepto, monto } of DB.egresosExtras) {
+    libroExtras.push({ id: `egreso-${id}`, colectaId: null, motivo: 'Fondo general', fecha,
+      ingresosItems: [], gastosItems: [{ concepto, monto }] });
+  }
+  const septimasExtras = libroExtras.sort((a, b) => a.fecha.localeCompare(b.fecha))
     .map((r) => {
       const ingresos = centsTotal(r.ingresosItems), egresos = centsTotal(r.gastosItems);
       const saldoAnterior = saldoExtras;
@@ -309,7 +316,8 @@ function computeState() {
     meses,
     reserva: DB.reserva,
     septimasExtras,
-    colectasExtras
+    colectasExtras,
+    egresosExtras: DB.egresosExtras
   };
 }
 
@@ -476,6 +484,35 @@ app.delete('/api/colectas/:id/movimientos/:movId', (req, res) => {
   if (!c || index < 0) return res.status(404).json({ error: 'Registro no encontrado' });
   c.movimientos.splice(index, 1); save(); res.json(computeState());
 });
+// Egresos del fondo de Séptimas extras, independientes de las colectas.
+function saveEgresosExtras(egresosExtras, seq = DB.seq.egresosExtras) {
+  const next = { ...DB, egresosExtras, seq: { ...DB.seq, egresosExtras: seq } };
+  writeDb(next);
+  DB = next;
+  return computeState();
+}
+
+app.post('/api/egresos-extras', (req, res) => {
+  let value;
+  try { value = parseAporte({ ...req.body, tipo: 'gasto' }); } catch (e) { return res.status(400).json({ error: e.message }); }
+  const id = DB.seq.egresosExtras + 1;
+  res.json(saveEgresosExtras([...DB.egresosExtras, { id, ...value }], id));
+});
+
+app.put('/api/egresos-extras/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!DB.egresosExtras.some((r) => r.id === id)) return res.status(404).json({ error: 'Egreso no encontrado' });
+  let value;
+  try { value = parseAporte({ ...req.body, tipo: 'gasto' }); } catch (e) { return res.status(400).json({ error: e.message }); }
+  res.json(saveEgresosExtras(DB.egresosExtras.map((r) => r.id === id ? { id, ...value } : r)));
+});
+
+app.delete('/api/egresos-extras/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!DB.egresosExtras.some((r) => r.id === id)) return res.status(404).json({ error: 'Egreso no encontrado' });
+  res.json(saveEgresosExtras(DB.egresosExtras.filter((r) => r.id !== id)));
+});
+
 // Evita escrituras desde una pestaña con la versión anterior del formulario.
 for (const [method, url] of [['post', '/api/septimas-extras'], ['put', '/api/septimas-extras/:id'], ['delete', '/api/septimas-extras/:id']]) {
   app[method](url, (req, res) => res.status(409).json({ error: 'Actualiza la página para usar el nuevo registro por colectas' }));
