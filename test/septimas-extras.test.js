@@ -112,7 +112,7 @@ test('validación de fechas, nombre, monto, meta y pertenencia a la colecta', ()
   assert.equal(api.call('get', '/api/state').result.colectasExtras[0].movimientos.length, 0);
 });
 
-test('reportes por colecta conservan fecha, persona, saldo anterior y meses sin movimientos generales', () => {
+test('ambos PDF conservan los movimientos por colecta y los saldos arrastrados', () => {
   const api = backend(legacy());
   const c = create(api, 'Cafetera <nueva>', 500);
   add(api, c.id, '2026-10-01', 'Juan', 100);
@@ -141,9 +141,9 @@ test('reportes por colecta conservan fecha, persona, saldo anterior y meses sin 
     assert.match(html, /\$110\.00/);
   }
   assert.match(mensual, /Desglose de Séptimas extras del mes/);
-  assert.match(porFechas, /Saldo anterior: \$100\.00/);
-  assert.match(porFechas, /Saldo al cierre: \$100\.00/);
-  assert.match(ui.eval("reporteExtrasHtml('2026-12-01', '2026-12-31')"), /Sin movimientos de Séptimas extras/);
+  assert.match(porFechas, /Desglose de Séptimas extras del periodo/);
+  assert.match(porFechas, /TOTAL GENERAL <strong>\$270\.00/);
+  assert.match(ui.eval("reporteExtrasHtml([], 'del periodo')"), /Sin movimientos de Séptimas extras/);
 });
 
 
@@ -202,9 +202,53 @@ test('el PDF mensual abre con el total consolidado y muestra los desgloses del m
   assert.match(mensual, /Compra desde reserva/);
   assert.match(mensual, /Fondo general<\/td>\s*<td>Gasto<\/td><td>Salida &lt;general&gt;<\/td><td class="num neg">\$10\.00/);
   assert.doesNotMatch(mensual, /Aportación futura|Gasto futuro|Promedio de ingreso por sesión|Saldo disponible para operación|reserva apartada al cierre/);
-  assert.match(porFechas, /Egresos del fondo general/);
-  assert.match(porFechas, /Salida &lt;general&gt;/);
-  assert.match(porFechas, /Saldo final de Séptimas extras<\/td><td class="num">\$70\.00/);
+  assert.match(porFechas, /TOTAL GENERAL <strong>\$225\.00/);
+  assert.match(porFechas, /08\/10\/2026 al 08\/10\/2026/);
+  assert.match(porFechas, /Fondo general<\/td>\s*<td>Gasto<\/td><td>Salida &lt;general&gt;/);
+  assert.match(porFechas, /SEPTIMAS EXTRAS<\/td><td class="num">\$70\.00/);
+  assert.match(porFechas, /Compra desde reserva/);
+  assert.doesNotMatch(porFechas, /Papelería|Promedio de ingreso por sesión/);
   ui.eval("exportMonthlyPdf('2026-12')");
   assert.match(ui.reports.at(-1), /Diciembre 2026/);
+});
+
+test('el PDF por fechas usa el corte diario de SEPTIMA y extras y el corte mensual de RESERVA', () => {
+  const db = legacy();
+  db.movimientos[0].comentario = 'Gasto anterior';
+  db.movimientos.push(
+    { id: 2, fecha: '2026-10-20', septima: 10, gastos: 5, comentario: 'Primer día' },
+    { id: 3, fecha: '2026-11-03', septima: 20, gastos: 2, comentario: 'Último día' },
+    { id: 4, fecha: '2026-11-04', septima: 90, gastos: 15, comentario: 'Gasto posterior' }
+  );
+  db.reserva[0].gastosItems = [{ concepto: 'Gasto reserva octubre', monto: 3 }];
+  db.reserva.push(
+    { id: 2, mes: '2026-11', monto: 20, gastosItems: [{ concepto: 'Gasto reserva noviembre', monto: 5 }] },
+    { id: 3, mes: '2026-12', monto: 50, gastosItems: [{ concepto: 'Gasto reserva futuro', monto: 10 }] }
+  );
+  const api = backend(db);
+  const c = create(api);
+  add(api, c.id, '2026-10-19', 'Aportación anterior', 50);
+  add(api, c.id, '2026-11-03', 'Última aportación', 40);
+  add(api, c.id, '2026-11-04', 'Aportación futura', 60);
+  api.call('post', '/api/egresos-extras', { fecha: '2026-10-20', concepto: 'Gasto extras', monto: 12 });
+  const ui = frontend(api.call('get', '/api/state').result);
+  ui.eval("exportDateRangePdf('2026-10-20', '2026-11-03')");
+  const [html] = ui.reports;
+  assert.match(html, /TOTAL GENERAL <strong>\$273\.00/);
+  assert.ok(html.indexOf('TOTAL GENERAL') < html.indexOf('Desglose de gastos del periodo'));
+  assert.match(html, /SEPTIMA<\/td><td class="num">\$153\.00/);
+  assert.match(html, /RESERVA<\/td><td class="num">\$42\.00/);
+  assert.match(html, /SEPTIMAS EXTRAS<\/td><td class="num">\$78\.00/);
+  assert.match(html, /saldo inicial del periodo \$130\.00\s+\+ séptimas del periodo \$30\.00 − gastos del periodo \$7\.00/);
+  assert.match(html, /20\/10\/2026 al 03\/11\/2026/);
+  assert.match(html, /Primer día/);
+  assert.match(html, /Último día/);
+  assert.match(html, /Octubre 2026<\/td><td>Gasto reserva octubre/);
+  assert.match(html, /Noviembre 2026<\/td><td>Gasto reserva noviembre/);
+  assert.match(html, /Última aportación/);
+  assert.match(html, /Gasto extras/);
+  assert.doesNotMatch(html, /Gasto anterior|Gasto posterior|Aportación anterior|Aportación futura|Gasto reserva futuro|Promedio de ingreso por sesión/);
+
+  ui.eval("exportDateRangePdf('2026-12-10', '2026-12-11')");
+  assert.match(ui.reports.at(-1), /Gasto reserva futuro/);
 });
